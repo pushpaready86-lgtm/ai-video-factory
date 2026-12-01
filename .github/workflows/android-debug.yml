@@ -1,24 +1,42 @@
 name: android-debug
+
 on: [push, pull_request, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
-  with:
-    packages: platform-tools
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.10.2" }
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
       - name: Unit tests
         run: gradle -p android testDebugUnitTest --stacktrace
+
       - name: Build debug APK
         run: gradle -p android assembleDebug --stacktrace
-      - name: Verify APK and write checksum
+
+      - name: Verify APK
         working-directory: android/app/build/outputs/apk/debug
         run: |
           ls -l app-debug.apk
@@ -27,13 +45,16 @@ jobs:
           "$BT/aapt2" dump badging app-debug.apk | head -n 3
           "$BT/apksigner" verify --print-certs app-debug.apk | head -n 3
           sha256sum app-debug.apk | tee app-debug.apk.sha256
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: ai-video-factory-debug-apk
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
+
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
