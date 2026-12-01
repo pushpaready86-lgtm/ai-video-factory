@@ -1,0 +1,47 @@
+name: android-release
+# Manual run. Builds a RELEASE APK signed with YOUR keystore, stored in GitHub Secrets. See android/docs/RELEASE_SIGNING.md.
+on: workflow_dispatch
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - name: Restore keystore from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "Secret for $v is not set"; exit 1; fi
+          done
+          echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+          {
+            echo "storeFile=../release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/keystore.properties
+      - name: Unit tests and release build
+        run: gradle -p android testDebugUnitTest assembleRelease --stacktrace
+      - name: Verify signature and write checksum
+        working-directory: android/app/build/outputs/apk/release
+        run: |
+          ls -l
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --print-certs app-release.apk | head -n 3
+          sha256sum app-release.apk | tee app-release.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-video-factory-release-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-release.apk.sha256
+          if-no-files-found: error

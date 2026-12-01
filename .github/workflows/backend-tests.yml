@@ -1,0 +1,23 @@
+name: backend-tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Install
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Style studio tests
+        working-directory: backend
+        run: python -m unittest tests.test_style_studio -v
+      - name: Backend core tests
+        working-directory: backend
+        run: python -m unittest tests.test_backend_core -v
+      - name: API tests (real FastAPI)
+        working-directory: backend
+        run: python -m unittest tests.test_api -v
